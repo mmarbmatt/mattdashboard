@@ -4,10 +4,9 @@ import axios from 'axios';
 const API_BASE_URL = 'http://localhost:3001';
 
 class CoinbaseAPI {
-  constructor(keyId, privateKey, keyName) {
-    this.keyId = keyId;
-    this.privateKey = privateKey;
+  constructor(keyName, privateKey) {
     this.keyName = keyName;
+    this.privateKey = privateKey;
     this.credentialsSet = false;
   }
 

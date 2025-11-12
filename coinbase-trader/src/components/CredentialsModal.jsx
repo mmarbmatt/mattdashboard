@@ -3,7 +3,6 @@ import credentialsStorage from '../utils/credentialsStorage';
 
 export const CredentialsModal = ({ onCredentialsSubmitted }) => {
   const [keyName, setKeyName] = useState('');
-  const [keyId, setKeyId] = useState('');
   const [privateKey, setPrivateKey] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -15,7 +14,7 @@ export const CredentialsModal = ({ onCredentialsSubmitted }) => {
 
     try {
       // Validate inputs
-      if (!keyName.trim() || !keyId.trim() || !privateKey.trim()) {
+      if (!keyName.trim() || !privateKey.trim()) {
         setError('All fields are required');
         setLoading(false);
         return;
@@ -29,7 +28,6 @@ export const CredentialsModal = ({ onCredentialsSubmitted }) => {
 
       const credentials = {
         keyName: keyName.trim(),
-        keyId: keyId.trim(),
         privateKey: privateKey.trim(),
       };
 
@@ -77,20 +75,6 @@ export const CredentialsModal = ({ onCredentialsSubmitted }) => {
             <p className="text-xs text-gray-500 mt-1">
               Found in Coinbase API settings
             </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Key ID
-            </label>
-            <input
-              type="text"
-              value={keyId}
-              onChange={(e) => setKeyId(e.target.value)}
-              placeholder="Your API Key ID"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              disabled={loading}
-            />
           </div>
 
           <div>

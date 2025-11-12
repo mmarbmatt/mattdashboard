@@ -10,7 +10,6 @@ The application now securely handles API credentials with a first-time sign-in f
 1. When you start the app, if no credentials are stored, a **Credentials Modal** appears
 2. Enter your Coinbase API credentials:
    - **Key Name**: Your organization ID (e.g., `organizations/xxx/apiKeys/xxx`)
-   - **Key ID**: Your API key ID
    - **Private Key**: Your EC private key (full PEM format)
 3. Click **Save Credentials**
 

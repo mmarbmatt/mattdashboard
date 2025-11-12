@@ -13,7 +13,6 @@ export const credentialsStorage = {
     try {
       const data = {
         keyName: credentials.keyName,
-        keyId: credentials.keyId,
         privateKey: credentials.privateKey,
         savedAt: Date.now(),
       };
@@ -76,7 +75,6 @@ export const credentialsStorage = {
   validateCredentials: (credentials) => {
     if (!credentials) return false;
     if (!credentials.keyName || typeof credentials.keyName !== 'string') return false;
-    if (!credentials.keyId || typeof credentials.keyId !== 'string') return false;
     if (!credentials.privateKey || typeof credentials.privateKey !== 'string') return false;
     if (!credentials.privateKey.includes('BEGIN EC PRIVATE KEY')) return false;
     return true;

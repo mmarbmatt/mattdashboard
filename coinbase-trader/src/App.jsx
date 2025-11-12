@@ -144,7 +144,7 @@ function App() {
 
     const initializeAPI = async () => {
       try {
-        const api = new CoinbaseAPI(credentials.keyId, credentials.privateKey, credentials.keyName);
+        const api = new CoinbaseAPI(credentials.keyName, credentials.privateKey);
         apiRef.current = api;
 
         // Fetch available products

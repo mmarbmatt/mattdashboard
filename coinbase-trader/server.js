@@ -125,11 +125,11 @@ async function generateJWT(method, requestPath) {
 // Endpoint to set credentials
 app.post('/auth/set-credentials', (req, res) => {
   try {
-    const { keyName, keyId, privateKey } = req.body;
+    const { keyName, privateKey } = req.body;
 
-    if (!keyName || !keyId || !privateKey) {
+    if (!keyName || !privateKey) {
       return res.status(400).json({
-        error: 'Missing required credentials: keyName, keyId, privateKey',
+        error: 'Missing required credentials: keyName, privateKey',
       });
     }
 
@@ -141,7 +141,6 @@ app.post('/auth/set-credentials', (req, res) => {
 
     currentCredentials = {
       keyName,
-      keyId,
       privateKey,
     };
 

@@ -8,6 +8,33 @@ class CoinbaseAPI {
     this.keyName = keyName;
     this.privateKey = privateKey;
     this.credentialsSet = false;
+    this.abortController = null;
+    this.currentProductId = null;
+  }
+
+  // Cancel any pending requests
+  cancelPendingRequests() {
+    if (this.abortController) {
+      this.abortController.abort();
+      this.abortController = null;
+    }
+  }
+
+  // Set the current product and cancel requests if it changed
+  setProductId(productId) {
+    if (this.currentProductId !== productId) {
+      this.currentProductId = productId;
+      this.cancelPendingRequests();
+    }
+  }
+
+  // Get abort signal for current requests
+  getAbortSignal() {
+    // Create a new abort controller if we don't have one
+    if (!this.abortController) {
+      this.abortController = new AbortController();
+    }
+    return this.abortController.signal;
   }
 
   async setCredentials() {
@@ -34,6 +61,8 @@ class CoinbaseAPI {
         await this.setCredentials();
       }
 
+      const signal = this.getAbortSignal();
+
       const response = await axios({
         method,
         url: `${API_BASE_URL}${endpoint}`,
@@ -41,11 +70,40 @@ class CoinbaseAPI {
           'Content-Type': 'application/json',
         },
         data: data || undefined,
+        signal: signal,
       });
       return response.data;
     } catch (error) {
-      console.error('API Error:', error.message);
-      throw error;
+      // Don't throw error if request was cancelled
+      if (axios.isCancel(error)) {
+        console.log('Request cancelled');
+        throw new Error('Request cancelled');
+      }
+
+      // Extract meaningful error message
+      let errorMessage = error.message;
+
+      if (error.response) {
+        // Server responded with error status
+        const status = error.response.status;
+        const data = error.response.data;
+
+        // If data is an object with error property, use that
+        if (typeof data === 'object' && data.error) {
+          errorMessage = `API Error (${status}): ${typeof data.error === 'string' ? data.error : JSON.stringify(data.error)}`;
+        } else if (typeof data === 'string') {
+          // If it's HTML or plain text, truncate it
+          errorMessage = `API Error (${status}): ${data.substring(0, 200)}`;
+        } else {
+          errorMessage = `API Error (${status}): ${error.response.statusText}`;
+        }
+      } else if (error.request) {
+        // Request made but no response
+        errorMessage = 'No response from server';
+      }
+
+      console.error('API Error:', errorMessage);
+      throw new Error(errorMessage);
     }
   }
 
@@ -81,6 +139,14 @@ class CoinbaseAPI {
 
   async getProducts() {
     return this.makeRequest('GET', '/api/v3/brokerage/products');
+  }
+
+  async getAccounts() {
+    return this.makeRequest('GET', '/api/v3/brokerage/accounts');
+  }
+
+  async getAccount(accountId) {
+    return this.makeRequest('GET', `/api/v3/brokerage/accounts/${accountId}`);
   }
 }
 

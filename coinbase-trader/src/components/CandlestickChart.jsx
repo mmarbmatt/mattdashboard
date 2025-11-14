@@ -15,8 +15,9 @@ import {
   Scatter,
   Brush,
 } from 'recharts';
+import html2canvas from 'html2canvas';
 
-const CandlestickChart = ({ data, openOrders, fills, productId, onClearChart }) => {
+const CandlestickChart = ({ data, openOrders, fills, productId, onClearChart, sessionData, currentPrice }) => {
   const [chartData, setChartData] = useState([]);
   const [yDomain, setYDomain] = useState([0, 100]);
   const [zoomDomain, setZoomDomain] = useState({ startIndex: 0, endIndex: 1800 });
@@ -269,9 +270,9 @@ const CandlestickChart = ({ data, openOrders, fills, productId, onClearChart }) 
     if (!fills || fills.length === 0) return [];
 
     // Map most recent fills to chart data format
-    // Show up to 20 most recent fills to reduce render load
+    // Show up to 50 most recent fills to reduce render load
     const recentFills = fills
-      .slice(0, 20)
+      .slice(0, 50)
       .map(fill => {
         const fillTimestamp = new Date(fill.trade_time).getTime() / 1000;
         return {
@@ -391,13 +392,204 @@ const CandlestickChart = ({ data, openOrders, fills, productId, onClearChart }) 
     return { buyFills, sellFills, significantFills, total: fillScatterData.length };
   }, [fillScatterData, connectorData, chartData, zoomDomain]);
 
+  // Screenshot functionality
+  const chartContainerRef = useRef(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+
+  const handleScreenshot = useCallback(async () => {
+    if (!chartContainerRef.current || isCapturing) return;
+
+    try {
+      setIsCapturing(true);
+
+      // Debug: Log session data
+      console.log('[Screenshot] Session data:', sessionData);
+
+      // Hide any tooltips before capturing
+      const tooltips = document.querySelectorAll('.recharts-tooltip-wrapper');
+      const originalTooltipDisplay = [];
+      tooltips.forEach((tooltip, idx) => {
+        originalTooltipDisplay[idx] = tooltip.style.display;
+        tooltip.style.display = 'none';
+      });
+
+      // Create a temporary overlay with PnL info
+      const overlay = document.createElement('div');
+      overlay.style.position = 'absolute';
+      overlay.style.bottom = '100px'; // Position above the brush/zoom control
+      overlay.style.left = '80px'; // Left side to not block chart, after Y-axis
+      overlay.style.backgroundColor = 'rgba(17, 24, 39, 0.98)';
+      overlay.style.border = '2px solid #4b5563';
+      overlay.style.borderRadius = '8px';
+      overlay.style.padding = '16px';
+      overlay.style.zIndex = '1000';
+      overlay.style.fontFamily = 'system-ui, -apple-system, sans-serif';
+      overlay.style.minWidth = '250px';
+      overlay.style.boxShadow = '0 4px 6px rgba(0, 0, 0, 0.5)';
+
+      // Build PnL overlay content - access sessionData properties directly
+      const pnlPercent = sessionData?.pnlPercent ?? 0;
+      const entryPrice = sessionData?.entryPrice ?? null;
+      const totalQuantity = sessionData?.totalQuantity ?? 0;
+      const sessionActive = sessionData?.sessionActive ?? false;
+      const sessionFills = sessionData?.sessionFills ?? [];
+
+      console.log('[Screenshot] Session data received:', sessionData);
+      console.log('[Screenshot] Extracted values:', { pnlPercent, entryPrice, totalQuantity, sessionActive, fillsCount: sessionFills.length });
+      console.log('[Screenshot] Total fills from props:', fills?.length);
+
+      const pnlColor = pnlPercent > 0 ? '#10b981' : pnlPercent < 0 ? '#ef4444' : '#9ca3af';
+
+      // Check if we have session data OR just fills to display
+      // Show full PnL overlay if: session is active, OR we have tracked fills, OR we have a non-zero PnL, OR we have an entry price
+      const hasSessionData = sessionActive || sessionFills.length > 0 || pnlPercent !== 0 || entryPrice !== null;
+      const totalFillsCount = fills?.length || 0;
+
+      console.log('[Screenshot] hasSessionData:', hasSessionData, '| sessionActive:', sessionActive, '| sessionFills:', sessionFills.length, '| pnlPercent:', pnlPercent, '| entryPrice:', entryPrice);
+
+      if (hasSessionData) {
+        overlay.innerHTML = `
+          <div style="color: white;">
+            <div style="font-size: 16px; font-weight: bold; margin-bottom: 12px; color: #e5e7eb; border-bottom: 2px solid #4b5563; padding-bottom: 8px;">
+              📊 Session PnL
+            </div>
+            <div style="margin-bottom: 10px;">
+              <div style="font-size: 12px; color: #9ca3af; margin-bottom: 4px;">PnL %</div>
+              <div style="font-size: 28px; font-weight: bold; color: ${pnlColor};">
+                ${pnlPercent > 0 ? '+' : ''}${pnlPercent.toFixed(2)}%
+              </div>
+            </div>
+            ${entryPrice ? `
+              <div style="margin-bottom: 8px; display: flex; justify-content: space-between;">
+                <span style="font-size: 12px; color: #9ca3af;">Entry:</span>
+                <span style="font-size: 12px; color: #60a5fa; font-weight: 600;">$${entryPrice.toFixed(2)}</span>
+              </div>
+            ` : ''}
+            ${currentPrice ? `
+              <div style="margin-bottom: 8px; display: flex; justify-content: space-between;">
+                <span style="font-size: 12px; color: #9ca3af;">Current:</span>
+                <span style="font-size: 12px; color: #ffffff; font-weight: 600;">$${currentPrice.toFixed(2)}</span>
+              </div>
+            ` : ''}
+            <div style="margin-bottom: 8px; display: flex; justify-content: space-between;">
+              <span style="font-size: 12px; color: #9ca3af;">Position:</span>
+              <span style="font-size: 12px; color: #fbbf24; font-weight: 600;">${totalQuantity.toFixed(4)}</span>
+            </div>
+            <div style="margin-bottom: 8px; display: flex; justify-content: space-between;">
+              <span style="font-size: 12px; color: #9ca3af;">Fills:</span>
+              <span style="font-size: 12px; color: #ffffff; font-weight: 600;">${sessionFills.length}</span>
+            </div>
+            <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #4b5563;">
+              <div style="font-size: 11px; font-weight: 600; color: ${sessionActive ? '#10b981' : '#9ca3af'};">
+                ${sessionActive ? '● ACTIVE SESSION' : '○ SESSION STOPPED'}
+              </div>
+            </div>
+            <div style="margin-top: 10px; font-size: 10px; color: #6b7280;">
+              ${new Date().toLocaleString()}
+            </div>
+          </div>
+        `;
+      } else {
+        // Minimal overlay if no session data - show fills count and helpful message
+        overlay.innerHTML = `
+          <div style="color: white;">
+            <div style="font-size: 16px; font-weight: bold; margin-bottom: 10px; color: #e5e7eb; border-bottom: 2px solid #4b5563; padding-bottom: 8px;">
+              📊 ${productId}
+            </div>
+            ${currentPrice ? `
+              <div style="margin-bottom: 8px; display: flex; justify-content: space-between;">
+                <span style="font-size: 12px; color: #9ca3af;">Price:</span>
+                <span style="font-size: 14px; color: #ffffff; font-weight: 600;">$${currentPrice.toFixed(2)}</span>
+              </div>
+            ` : ''}
+            ${totalFillsCount > 0 ? `
+              <div style="margin-bottom: 8px; display: flex; justify-content: space-between;">
+                <span style="font-size: 12px; color: #9ca3af;">Total Fills:</span>
+                <span style="font-size: 12px; color: #ffffff; font-weight: 600;">${totalFillsCount}</span>
+              </div>
+              <div style="margin-top: 10px; padding: 8px; background: rgba(251, 191, 36, 0.1); border: 1px solid #fbbf24; border-radius: 4px;">
+                <div style="font-size: 11px; color: #fbbf24; text-align: center;">
+                  ⚠️ No active session<br/>
+                  <span style="font-size: 10px; color: #9ca3af;">Start a session to track PnL</span>
+                </div>
+              </div>
+            ` : ''}
+            <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid #4b5563;">
+              <div style="font-size: 10px; color: #6b7280;">
+                ${new Date().toLocaleString()}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Temporarily add overlay to chart container
+      chartContainerRef.current.style.position = 'relative';
+      chartContainerRef.current.appendChild(overlay);
+
+      // Wait a bit for the overlay to render
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      // Capture the screenshot
+      const canvas = await html2canvas(chartContainerRef.current, {
+        backgroundColor: '#030712',
+        scale: 2, // Higher quality
+        logging: false,
+        useCORS: true,
+        ignoreElements: (element) => {
+          // Ignore the screenshot button itself
+          return element.classList?.contains('screenshot-button');
+        }
+      });
+
+      // Remove the overlay
+      chartContainerRef.current.removeChild(overlay);
+
+      // Restore tooltips
+      tooltips.forEach((tooltip, idx) => {
+        tooltip.style.display = originalTooltipDisplay[idx];
+      });
+
+      // Convert canvas to blob and copy to clipboard
+      canvas.toBlob(async (blob) => {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              'image/png': blob
+            })
+          ]);
+
+          // Show success message
+          alert('📸 Chart screenshot copied to clipboard!');
+        } catch (err) {
+          console.error('Failed to copy to clipboard:', err);
+
+          // Fallback: download the image
+          const url = canvas.toDataURL('image/png');
+          const link = document.createElement('a');
+          link.download = `chart-${productId}-${Date.now()}.png`;
+          link.href = url;
+          link.click();
+
+          alert('📸 Screenshot downloaded (clipboard not supported)');
+        }
+      });
+
+    } catch (error) {
+      console.error('Screenshot failed:', error);
+      alert('Failed to capture screenshot. Please try again.');
+    } finally {
+      setIsCapturing(false);
+    }
+  }, [sessionData, currentPrice, productId, isCapturing]);
+
   return (
-    <div className="w-full h-full bg-gray-950 p-4 rounded-lg">
+    <div ref={chartContainerRef} className="w-full h-full bg-gray-950 p-4 rounded-lg">
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-white text-lg font-bold">
           {productId} - Real-Time Price (Showing {visibleCandles} of {data?.length || 0})
         </h2>
-        <div className="flex gap-4 text-sm">
+        <div className="flex gap-4 items-center text-sm">
           {fillStats && (
             <>
               <div className="text-gray-400">
@@ -410,6 +602,18 @@ const CandlestickChart = ({ data, openOrders, fills, productId, onClearChart }) 
               )}
             </>
           )}
+          <button
+            onClick={handleScreenshot}
+            disabled={isCapturing}
+            className={`screenshot-button px-3 py-1.5 rounded font-semibold transition-colors ${
+              isCapturing
+                ? 'bg-gray-600 text-gray-400 cursor-not-allowed'
+                : 'bg-blue-600 hover:bg-blue-700 text-white'
+            }`}
+            title="Screenshot chart with PnL and copy to clipboard"
+          >
+            {isCapturing ? '📸 Capturing...' : '📸 Screenshot'}
+          </button>
         </div>
       </div>
       <ResponsiveContainer width="100%" height={500}>

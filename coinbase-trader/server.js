@@ -178,11 +178,33 @@ app.use('/api', async (req, res) => {
 
     res.json(response.data);
   } catch (error) {
-    console.error('Proxy Error:', error.response?.status, error.response?.statusText);
-    console.error('Error Details:', JSON.stringify(error.response?.data, null, 2));
-    console.error('Error Headers:', JSON.stringify(error.response?.headers, null, 2));
-    res.status(error.response?.status || 500).json({
-      error: error.response?.data || error.message,
+    const status = error.response?.status || 500;
+    const statusText = error.response?.statusText || 'Internal Server Error';
+    const errorData = error.response?.data;
+
+    console.error(`Proxy Error: ${status} ${statusText}`);
+    console.error('Request:', `${method} ${endpoint}`);
+
+    // Log error details for debugging
+    if (errorData) {
+      if (typeof errorData === 'string') {
+        console.error('Error Response (truncated):', errorData.substring(0, 500));
+      } else {
+        console.error('Error Details:', JSON.stringify(errorData, null, 2));
+      }
+    }
+
+    // Return a clean error response
+    let errorMessage = statusText;
+    if (typeof errorData === 'object' && errorData.error) {
+      errorMessage = errorData.error;
+    } else if (typeof errorData === 'object' && errorData.message) {
+      errorMessage = errorData.message;
+    }
+
+    res.status(status).json({
+      error: errorMessage,
+      status: status,
     });
   }
 });

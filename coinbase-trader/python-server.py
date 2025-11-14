@@ -177,6 +177,40 @@ def get_ticker(product_id):
         print(f"Error getting ticker: {e}")
         return jsonify({"error": str(e)}), 500
 
+@app.route('/api/v3/brokerage/accounts', methods=['GET'])
+def get_accounts():
+    """Get all accounts with balances"""
+    try:
+        cache_key = "accounts"
+        cached = get_cached_response(cache_key, ttl=2)
+        if cached:
+            return cached
+
+        response = get_client().get_accounts()
+        result = jsonify(serialize_object(response))
+        set_cached_response(cache_key, result)
+        return result
+    except Exception as e:
+        print(f"Error getting accounts: {e}")
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/api/v3/brokerage/accounts/<account_id>', methods=['GET'])
+def get_account(account_id):
+    """Get a specific account with balance details"""
+    try:
+        cache_key = f"account:{account_id}"
+        cached = get_cached_response(cache_key, ttl=2)
+        if cached:
+            return cached
+
+        response = get_client().get_account(account_id=account_id)
+        result = jsonify(serialize_object(response))
+        set_cached_response(cache_key, result)
+        return result
+    except Exception as e:
+        print(f"Error getting account: {e}")
+        return jsonify({"error": str(e)}), 500
+
 if __name__ == '__main__':
     print("🚀 Coinbase Advanced Trade API Proxy (Python SDK)")
     print("✓ Using official coinbase-advanced-py SDK")

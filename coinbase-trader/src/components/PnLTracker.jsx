@@ -1,6 +1,31 @@
+import { useMemo } from 'react';
 import useSessionManager from '../hooks/useSessionManager';
 
-const PnLTracker = ({ currentPrice, fills, productId }) => {
+const PnLTracker = ({ currentPrice, fills, productId, accounts }) => {
+  // Extract position size from balance API
+  const positionSizeFromBalance = useMemo(() => {
+    if (!accounts || accounts.length === 0 || !productId) {
+      return null;
+    }
+
+    // Extract the base currency from productId (e.g., "BTC" from "BTC-USD")
+    const baseCurrency = productId.split('-')[0];
+
+    // Find the account for this currency
+    const account = accounts.find(acc => {
+      const currency = acc.currency || '';
+      return currency.toUpperCase() === baseCurrency.toUpperCase();
+    });
+
+    if (account) {
+      const balance = parseFloat(account.available_balance?.value || account.balance?.value || 0);
+      console.log(`[PnLTracker] Position size from balance API for ${baseCurrency}: ${balance}`);
+      return balance;
+    }
+
+    return null;
+  }, [accounts, productId]);
+
   const {
     sessionActive,
     sessionStartTime,
@@ -13,7 +38,7 @@ const PnLTracker = ({ currentPrice, fills, productId }) => {
     handleStartSession,
     handleStopSession,
     handleResetSession,
-  } = useSessionManager(fills, currentPrice, productId);
+  } = useSessionManager(fills, currentPrice, productId, positionSizeFromBalance);
 
   const pnlColor = pnlPercent > 0 ? 'text-green-400' : pnlPercent < 0 ? 'text-red-400' : 'text-gray-400';
   const bgColor = pnlPercent > 0 ? 'bg-green-900/20' : pnlPercent < 0 ? 'bg-red-900/20' : 'bg-gray-900/20';

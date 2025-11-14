@@ -2,9 +2,11 @@ import { useState, useEffect, useRef, useMemo, useCallback, memo, startTransitio
 import './App.css';
 import CandlestickChart from './components/CandlestickChart';
 import PnLTracker from './components/PnLTracker';
+import PnLDashboard from './components/PnLDashboard';
 import CredentialsModal from './components/CredentialsModal';
 import CoinbaseAPI from './api/coinbaseApi';
 import credentialsStorage from './utils/credentialsStorage';
+import useSessionManager from './hooks/useSessionManager';
 
 // Optimized product selector - only show popular pairs by default
 const ProductSelector = memo(({ productId, products, onChange, loading }) => {
@@ -122,10 +124,31 @@ function App() {
   const [currentPrice, setCurrentPrice] = useState(0);
   const [credentials, setCredentials] = useState(null);
   const [showCredentialsModal, setShowCredentialsModal] = useState(false);
+  const [accounts, setAccounts] = useState([]);
   const apiRef = useRef(null);
   const updateIntervalRef = useRef(null);
+
+  // Extract position size from balance API for session manager
+  const positionSizeFromBalance = useMemo(() => {
+    if (!accounts || accounts.length === 0 || !productId) {
+      return null;
+    }
+    const baseCurrency = productId.split('-')[0];
+    const account = accounts.find(acc => {
+      const currency = acc.currency || '';
+      return currency.toUpperCase() === baseCurrency.toUpperCase();
+    });
+    if (account) {
+      return parseFloat(account.available_balance?.value || account.balance?.value || 0);
+    }
+    return null;
+  }, [accounts, productId]);
+
+  // Use session manager to get session data for screenshot
+  const sessionData = useSessionManager(fills, currentPrice, productId, positionSizeFromBalance);
   const lastFillsUpdateRef = useRef(0); // Track last fills update time
   const lastOrdersUpdateRef = useRef(0); // Track last orders update time
+  const lastAccountsUpdateRef = useRef(0); // Track last accounts update time
   const maxPricePoints = useRef(300); // Keep last 300 price points (5 minutes at 1-second intervals)
 
   // Load credentials on mount
@@ -175,6 +198,9 @@ function App() {
       // Only fetch fills every 3 seconds (reduce API load)
       const shouldFetchFills = now - lastFillsUpdateRef.current > 3000;
 
+      // Only fetch accounts every 5 seconds (for balance detection)
+      const shouldFetchAccounts = now - lastAccountsUpdateRef.current > 5000;
+
       // Always fetch ticker for real-time price
       const requests = [api.getProductTicker(product)];
 
@@ -182,7 +208,10 @@ function App() {
         requests.push(api.getOpenOrders(product));
       }
       if (shouldFetchFills) {
-        requests.push(api.getOrderFills(product, 100)); // Reduced from 750 to 100
+        requests.push(api.getOrderFills(product, 500)); // Increased to 500 to capture all session fills
+      }
+      if (shouldFetchAccounts) {
+        requests.push(api.getAccounts());
       }
 
       const responses = await Promise.all(requests);
@@ -191,6 +220,7 @@ function App() {
       let tickerResponse = responses[0];
       let ordersResponse = null;
       let fillsResponse = null;
+      let accountsResponse = null;
       let responseIdx = 1;
 
       if (shouldFetchOrders) {
@@ -198,6 +228,9 @@ function App() {
       }
       if (shouldFetchFills) {
         fillsResponse = responses[responseIdx++];
+      }
+      if (shouldFetchAccounts) {
+        accountsResponse = responses[responseIdx++];
       }
 
       // Process orders only if fetched
@@ -219,6 +252,14 @@ function App() {
         console.log(`[${new Date().toLocaleTimeString()}] Fetched ${sortedFills.length} fills`);
         setFills(sortedFills);
         lastFillsUpdateRef.current = now;
+      }
+
+      // Process accounts only if fetched
+      if (accountsResponse) {
+        const accountsData = accountsResponse.accounts || [];
+        console.log(`[${new Date().toLocaleTimeString()}] Fetched ${accountsData.length} accounts`);
+        setAccounts(accountsData);
+        lastAccountsUpdateRef.current = now;
       }
 
       // Process ticker data - add new price point to the chart
@@ -252,7 +293,10 @@ function App() {
 
       setError('');
     } catch (err) {
-      setError('Failed to fetch data: ' + err.message);
+      // Don't show error if request was cancelled (user switched coins)
+      if (err.message !== 'Request cancelled') {
+        setError('Failed to fetch data: ' + err.message);
+      }
     } finally {
       if (!isUpdate) setLoading(false);
     }
@@ -288,6 +332,11 @@ function App() {
     const newProduct = e.target.value;
     console.log('Product change:', newProduct);
 
+    // Notify API of product change (will cancel pending requests if product changed)
+    if (apiRef.current) {
+      apiRef.current.setProductId(newProduct);
+    }
+
     // Use startTransition to keep UI responsive
     startTransition(() => {
       // Immediately update the UI
@@ -296,6 +345,7 @@ function App() {
       setPriceData([]);
       setOpenOrders([]);
       setFills([]);
+      setError(''); // Clear any previous errors
     });
   }, []);
 
@@ -357,6 +407,7 @@ function App() {
               currentPrice={currentPrice}
               fills={fills}
               productId={productId}
+              accounts={accounts}
             />
 
             {/* Chart - Always render, just update data */}
@@ -366,7 +417,12 @@ function App() {
               fills={fills}
               productId={productId}
               onClearChart={() => setPriceData([])}
+              sessionData={sessionData}
+              currentPrice={currentPrice}
             />
+
+            {/* PnL Dashboard - Universal tracking */}
+            <PnLDashboard isVisible={true} />
 
             {loading && (
               <div className="text-center py-4 text-gray-400 text-sm">
